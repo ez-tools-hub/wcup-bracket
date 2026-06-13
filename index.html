@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FIFA World Cup 2026 — Bracket Simulator</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:      #0d0f12;
+  --surface: #161a1f;
+  --card:    #1e232b;
+  --border:  #2a3040;
+  --green:   #00e676;
+  --gold:    #ffd700;
+  --gold2:   #ffb300;
+  --text:    #eceff4;
+  --muted:   #6b7a99;
+  --radius:  8px;
+}
+body { background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; min-height:100vh; }
+header { text-align:center; padding:36px 20px 22px; border-bottom:1px solid var(--border); }
+.badge { display:inline-block; background:rgba(0,230,118,.1); border:1px solid rgba(0,230,118,.3); color:var(--green); font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; padding:4px 14px; border-radius:20px; margin-bottom:12px; }
+header h1 { font-size:clamp(20px,4vw,32px); font-weight:800; letter-spacing:-.02em; line-height:1.2; }
+header h1 em { font-style:normal; color:var(--green); }
+header p { font-size:13px; color:var(--muted); margin-top:6px; }
+.reset-btn { margin-top:14px; display:inline-flex; align-items:center; gap:6px; padding:9px 20px; border-radius:var(--radius); border:1px solid var(--border); background:var(--card); color:var(--muted); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; transition:all .15s; }
+.reset-btn:hover { border-color:rgba(0,230,118,.4); color:var(--green); background:rgba(0,230,118,.06); }
+.ad-slot { max-width:960px; margin:14px auto; min-height:90px; border:1px dashed var(--border); border-radius:var(--radius); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
+.bracket-outer { padding:28px 16px 48px; overflow-x:auto; }
+.bracket { display:flex; align-items:flex-start; min-width:860px; width:max-content; margin:0 auto; gap:0; }
+.round { display:flex; flex-direction:column; }
+.round-label { font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--green); margin-bottom:10px; text-align:center; padding:0 14px; white-space:nowrap; }
+.round-matches { display:flex; flex-direction:column; }
+.match-unit { display:flex; align-items:center; }
+.match { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; width:140px; flex-shrink:0; transition:border-color .2s; }
+.match:hover { border-color:rgba(0,230,118,.3); }
+.team { display:flex; align-items:center; gap:7px; padding:9px 10px; cursor:pointer; font-size:12px; font-weight:600; line-height:1; white-space:nowrap; overflow:hidden; transition:background .13s; }
+.team:hover { background:rgba(0,230,118,.12); color:var(--green); }
+.team.winner { background:rgba(0,230,118,.15); color:var(--green); }
+.team.tbd { color:var(--muted); cursor:default; font-style:italic; font-weight:400; }
+.team.tbd:hover { background:transparent; color:var(--muted); }
+.team-flag { font-size:15px; flex-shrink:0; }
+.team-divider { height:1px; background:var(--border); }
+.conn { width:32px; flex-shrink:0; position:relative; }
+.conn svg { display:block; overflow:visible; }
+#championSection { display:none; text-align:center; padding:48px 20px 56px; background:radial-gradient(ellipse at center,rgba(255,215,0,.07) 0%,transparent 70%); border-top:1px solid rgba(255,215,0,.2); }
+#championSection h2 { font-size:12px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:var(--gold2); margin-bottom:16px; }
+.trophy { font-size:52px; display:block; margin-bottom:10px; animation:pop .6s cubic-bezier(.175,.885,.32,1.275) forwards; }
+@keyframes pop { from{transform:scale(0) rotate(-15deg);opacity:0} to{transform:scale(1) rotate(0);opacity:1} }
+#champFlag { font-size:60px; display:block; margin-bottom:10px; }
+#champName { font-size:clamp(28px,6vw,56px); font-weight:900; letter-spacing:-.02em; background:linear-gradient(135deg,#ffe066,#ffd700,#ffb300,#fff0aa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.share-note { font-size:13px; color:var(--muted); margin-top:14px; }
+#confettiCanvas { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:9999; }
+</style>
+</head>
+<body>
+
+<!-- AdSense Code Place -->
+<div class="ad-slot">Advertisement</div>
+
+<canvas id="confettiCanvas"></canvas>
+
+<header>
+  <div class="badge">&#9917; Interactive Simulator</div>
+  <h1>FIFA World Cup <em>2026</em><br>Knockout Bracket</h1>
+  <p>Click any team to advance them to the next round</p>
+  <button class="reset-btn" onclick="resetBracket()">&#8635; Reset Bracket</button>
+</header>
+
+<div class="bracket-outer">
+  <div class="bracket" id="bracket"></div>
+</div>
+
+<div id="championSection">
+  <h2>&#127942; Your World Cup 2026 Champion</h2>
+  <span class="trophy" id="trophyIcon">&#127942;</span>
+  <span id="champFlag"></span>
+  <div id="champName"></div>
+  <p class="share-note">Try a different bracket — click Reset above</p>
+</div>
+
+<!-- AdSense Code Place -->
+<div class="ad-slot">Advertisement</div>
+
+<script>
+const TEAMS = [
+  {n:'Argentina',   f:'🇦🇷'}, {n:'Mexico',     f:'🇲🇽'},
+  {n:'Brazil',      f:'🇧🇷'}, {n:'USA',         f:'🇺🇸'},
+  {n:'France',      f:'🇫🇷'}, {n:'Morocco',     f:'🇲🇦'},
+  {n:'England',     f:'🏴󠁧󠁢󠁥󠁮󠁧󠁿'}, {n:'Germany',    f:'🇩🇪'},
+  {n:'Spain',       f:'🇪🇸'}, {n:'Portugal',    f:'🇵🇹'},
+  {n:'Japan',       f:'🇯🇵'}, {n:'South Korea', f:'🇰🇷'},
+  {n:'Canada',      f:'🇨🇦'}, {n:'Netherlands', f:'🇳🇱'},
+  {n:'Uruguay',     f:'🇺🇾'}, {n:'Senegal',     f:'🇸🇳'},
+];
+
+const ROUNDS = ['Round of 16','Quarter-Finals','Semi-Finals','Final'];
+const COUNTS = [8,4,2,1];
+let state = [];
+
+function init() {
+  state = [
+    Array.from({length:8},(_,i)=>({t1:TEAMS[i*2],t2:TEAMS[i*2+1]})),
+    Array.from({length:4},()=>({t1:null,t2:null})),
+    Array.from({length:2},()=>({t1:null,t2:null})),
+    [{t1:null,t2:null}],
+  ];
+}
+
+function advance(ri, mi, team) {
+  if (!team) return;
+  clearDown(ri, mi);
+  const nr=ri+1, nm=Math.floor(mi/2), slot=mi%2===0?'t1':'t2';
+  if (nr < 4) { state[nr][nm][slot]=team; }
+  else { showChamp(team); }
+  render();
+}
+
+function clearDown(ri, mi) {
+  const nr=ri+1;
+  if (nr>=4) return;
+  const nm=Math.floor(mi/2), slot=mi%2===0?'t1':'t2';
+  const prev=state[nr][nm][slot];
+  if (!prev) return;
+  state[nr][nm][slot]=null;
+  clearDown(nr,nm);
+  document.getElementById('championSection').style.display='none';
+  stopConfetti();
+}
+
+function render() {
+  const bk = document.getElementById('bracket');
+  bk.innerHTML = '';
+  // Match height constants
+  const MH = 76; // px height of one match block (two team rows + divider)
+  const GAP0 = 10; // initial gap between matches in R16
+
+  ROUNDS.forEach((rname, ri) => {
+    const mc = COUNTS[ri];
+    const round = mk('div','round');
+    const lbl = mk('div','round-label'); lbl.textContent = rname;
+    round.appendChild(lbl);
+
+    const mDiv = mk('div','round-matches');
+    // gap grows per round: 0->GAP0, 1->GAP0+MH, 2->GAP0+3*MH, ...
+    const gap = ri===0 ? GAP0 : (Math.pow(2,ri)-1)*MH + GAP0*Math.pow(2,ri);
+    mDiv.style.gap = gap+'px';
+
+    for (let mi=0;mi<mc;mi++) {
+      const unit = mk('div','match-unit');
+      const match = mk('div','match');
+      const {t1,t2} = state[ri][mi];
+
+      match.appendChild(teamEl(t1,ri,mi));
+      const dv=mk('div','team-divider'); match.appendChild(dv);
+      match.appendChild(teamEl(t2,ri,mi));
+      unit.appendChild(match);
+
+      if (ri < 3) {
+        const conn = mk('div','conn');
+        const top = mi%2===0;
+        const halfGap = (gap+MH)/2;
+        conn.innerHTML = `<svg width="32" height="${MH}" viewBox="0 0 32 ${MH}" fill="none" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;height:${MH}px">
+          <path d="M0 ${MH/2} H16 V${top ? MH/2+halfGap : MH/2-halfGap} H32"
+            stroke="#00e676" stroke-width="1.5" stroke-opacity="0.55" fill="none"/>
+        </svg>`;
+        unit.appendChild(conn);
+      }
+
+      mDiv.appendChild(unit);
+    }
+    round.appendChild(mDiv);
+    bk.appendChild(round);
+  });
+}
+
+function teamEl(team, ri, mi) {
+  const el = mk('div','team');
+  if (!team) {
+    el.classList.add('tbd');
+    el.innerHTML = '<span class="team-flag">—</span><span>TBD</span>';
+    return el;
+  }
+  // Check if this team is currently advancing
+  if (ri < 3) {
+    const nm=Math.floor(mi/2), slot=mi%2===0?'t1':'t2';
+    const adv=state[ri+1][nm][slot];
+    if (adv && adv.n===team.n) el.classList.add('winner');
+  }
+  const f=mk('span','team-flag'); f.textContent=team.f;
+  const s=mk('span'); s.textContent=team.n;
+  el.appendChild(f); el.appendChild(s);
+  el.addEventListener('click',()=>advance(ri,mi,team));
+  return el;
+}
+
+function mk(tag,cls) {
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  return el;
+}
+
+function showChamp(team) {
+  document.getElementById('champFlag').textContent = team.f;
+  document.getElementById('champName').textContent = team.n;
+  const t=document.getElementById('trophyIcon');
+  t.style.animation='none'; t.offsetHeight; t.style.animation='pop .6s cubic-bezier(.175,.885,.32,1.275) forwards';
+  const s=document.getElementById('championSection');
+  s.style.display='block';
+  setTimeout(()=>s.scrollIntoView({behavior:'smooth',block:'center'}),100);
+  launchConfetti();
+}
+
+function resetBracket() {
+  init(); render();
+  document.getElementById('championSection').style.display='none';
+  stopConfetti();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ── Confetti ──────────────────────────────────────────
+let raf=null, particles=[];
+function launchConfetti() {
+  stopConfetti();
+  const cv=document.getElementById('confettiCanvas');
+  const cx=cv.getContext('2d');
+  cv.width=window.innerWidth; cv.height=window.innerHeight;
+  const colors=['#ffd700','#00e676','#fff','#ff4081','#40c4ff','#ffb300','#69f0ae','#ff6e40'];
+  particles=Array.from({length:180},()=>({
+    x:Math.random()*cv.width, y:-30-Math.random()*cv.height*0.4,
+    r:4+Math.random()*7, c:colors[Math.floor(Math.random()*colors.length)],
+    vx:(Math.random()-.5)*3.5, vy:2+Math.random()*3.5,
+    rot:Math.random()*360, vr:(Math.random()-.5)*5,
+    rect:Math.random()>.5, op:1
+  }));
+  let fr=0;
+  function draw(){
+    cx.clearRect(0,0,cv.width,cv.height); fr++;
+    particles.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy; p.rot+=p.vr; p.vy+=0.045;
+      if(fr>150) p.op=Math.max(0,p.op-.01);
+      cx.save(); cx.globalAlpha=p.op;
+      cx.translate(p.x,p.y); cx.rotate(p.rot*Math.PI/180);
+      cx.fillStyle=p.c;
+      if(p.rect){cx.fillRect(-p.r,-p.r/2,p.r*2,p.r);}
+      else{cx.beginPath();cx.arc(0,0,p.r/2,0,Math.PI*2);cx.fill();}
+      cx.restore();
+    });
+    particles=particles.filter(p=>p.y<cv.height+30&&p.op>0);
+    if(particles.length>0){raf=requestAnimationFrame(draw);}
+    else{cx.clearRect(0,0,cv.width,cv.height);}
+  }
+  raf=requestAnimationFrame(draw);
+}
+function stopConfetti(){
+  if(raf){cancelAnimationFrame(raf);raf=null;}
+  const cv=document.getElementById('confettiCanvas');
+  cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+  particles=[];
+}
+window.addEventListener('resize',()=>{
+  const cv=document.getElementById('confettiCanvas');
+  cv.width=window.innerWidth; cv.height=window.innerHeight;
+});
+
+init(); render();
+</script>
+</body>
+</html>
